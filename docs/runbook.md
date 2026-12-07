@@ -14,7 +14,7 @@
 
 | 도구 | 확인 명령 | 현재 상태 (2026-08-01) |
 |---|---|---|
-| Supabase CLI | `supabase --version` | ✅ 2.101.0 |
+| Supabase CLI | `supabase --version` | ✅ 2.101.0 → 3.5.0 (2026-12-07 확인) |
 | Docker Desktop | `docker info` | ✅ 29.6.2 |
 | Node.js | `node --version` | ✅ |
 
@@ -37,6 +37,22 @@ supabase projects list                       # 링크 확인
 ```
 
 링크 정보는 `supabase/.temp/linked-project.json`에 저장되며 `.gitignore` 대상입니다.
+
+### 1.3.1 원격 DB 인증 — CLI 3.x 로그인 롤 방식 (2026-12-07 확인)
+
+CLI 3.x 는 원격 명령(`migration list --remote` 등) 실행 시 DB 비밀번호를 쓰지 않음.
+`supabase login` 의 액세스 토큰으로 임시 로그인 롤을 만들어 접속함 — 출력에 `Initialising login role...` 표시
+
+| 항목 | 내용 |
+|---|---|
+| 필요한 것 | `supabase login` 토큰 (macOS 키체인 «Supabase CLI» · 계정 `supabase`) + `supabase link` |
+| 불필요한 것 | DB 비밀번호 — `link` 때 입력해도 키체인에 저장 안 됨, `SUPABASE_DB_PASSWORD`·`~/.pgpass` 불필요 |
+| DB 비밀번호 변경 영향 | 로컬 CLI 무영향. **GitHub 시크릿 `SUPABASE_DB_URL` 만 갱신 필요** (§7) |
+| 토큰 만료·로그아웃 시 | `supabase login` 재실행 후 `supabase migration list --remote` 로 확인 |
+
+- 확인 내역 : 2026-12-07 DB 비밀번호 재설정 직후 `supabase migration list --remote` 프롬프트 없이 성공, 로컬 = 원격 70건 일치
+- 미확인 : `supabase db push` 의 로그인 롤 사용 여부 — 비밀번호를 물으면 현재 DB 비밀번호 입력
+- `--linked` 는 v4 에서 제거 예정 (CLI 경고). 새 명령은 `--remote` 사용
 
 ### 1.4 환경변수
 
@@ -181,6 +197,7 @@ npm run deploy                         # 재배포
 |---|---|---|
 | 로그인 후 쓰기가 안 됨 | `auth.users.app_metadata.role` 값 | 역할 미지정 계정은 `viewer`로 취급됨 (`0010`). 대시보드에서 역할 부여 후 **재로그인** 필요 |
 | 마이그레이션 push 실패 | `supabase migration list` | 원격에만 있는 마이그레이션은 `supabase migration repair`로 이력 정합화 |
+| CLI 원격 명령 인증 실패 (`Initialising login role` 이후 오류) | `supabase projects list` | 로그인 토큰 만료 → `supabase login` 재실행. DB 비밀번호와 무관 (§1.3.1) |
 | `supabase start` 실패 | `docker info` | Docker Desktop 기동 확인 |
 | 데이터 이상치 발견 | `docs/audit-report.md` | 임의 수정 금지. 사용자 확인 후 정정 마이그레이션 작성 (T-101) |
 | Supabase 프로젝트 일시정지(무료 플랜 7일 비활성) | 대시보드 프로젝트 상태 · Actions `supabase-keepalive` 실행 이력 | 대시보드에서 **Resume project** (정지 후 90일 이내). 이후 keep-alive 실패 원인 확인 (§7) |
@@ -198,7 +215,8 @@ Supabase 무료 플랜은 7일간 사용자 DB 쿼리가 부족하면 프로젝�
 ### 7.1 최초 설정 (1회)
 
 1. Supabase 대시보드 → **Connect** → **Session pooler** 접속 문자열 복사 (IPv4. Direct connection 은 GitHub 러너에서 접속 불가)
-   `postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres`
+   `postgresql://postgres.<ref>:<password>@aws-<n>-<region>.pooler.supabase.com:5432/postgres` (samtam : `aws-1-ap-southeast-1`)
+   비밀번호의 `@ : / # ? %` 는 퍼센트 인코딩 필요 (`@`→`%40`). 영문·숫자만 쓰면 불필요
 2. GitHub 저장소 → Settings → Secrets and variables → Actions → **New repository secret**
    이름 `SUPABASE_DB_URL`, 값 = 1의 문자열 (비밀번호 포함)
    ```bash
@@ -208,6 +226,7 @@ Supabase 무료 플랜은 7일간 사용자 DB 쿼리가 부족하면 프로젝�
 
 ### 7.2 운영
 
-- 실패 시 GitHub 가 워크플로 마지막 수정자에게 메일 발송. DB 비밀번호 변경 시 시크릿도 함께 갱신 필요
+- 실패 시 GitHub 가 워크플로 마지막 수정자에게 메일 발송. DB 비밀번호 변경 시 시크릿도 함께 갱신 필요 (로컬 CLI 는 §1.3.1 대로 무영향)
+- 비밀번호 재설정 직후 1~2분은 pooler 반영 지연으로 인증 실패 가능 — 워크플로 3회 재시도로 흡수 (2026-12-07 2회차 성공)
 - 공개 저장소는 60일 무커밋 시 예약 워크플로 자동 비활성 → 메일 수신 시 §6 표대로 재활성
 - 근본 해결은 Pro 플랜 (일시정지 대상 아님)
