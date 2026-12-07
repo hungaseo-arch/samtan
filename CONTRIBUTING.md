@@ -27,12 +27,12 @@
 ```
 supabase/migrations/YYYYMMDDHHMMSS_<주제>.sql 작성
   → supabase start
-  → supabase db dump --linked -f prod_schema.sql   # 프로덕션 스키마 기준선 (파일은 커밋하지 말 것)
+  → supabase db dump --remote -f prod_schema.sql   # 프로덕션 스키마 기준선 (파일은 커밋하지 말 것)
   → psql "$DB" -c 'drop schema public cascade; create schema public;' -f prod_schema.sql
   → psql "$DB" -f supabase/migrations/<새 파일>.sql   # 두 번 적용해 멱등성 확인
   → supabase test db                                 # pgTAP 전체 통과
   → PR · 사용자 승인
-  → supabase db push --dry-run && supabase db push
+  → supabase db push --remote --dry-run && supabase db push --remote
 ```
 
 `DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres` 입니다.
@@ -40,7 +40,7 @@ supabase/migrations/YYYYMMDDHHMMSS_<주제>.sql 작성
 프로덕션 원장(엑셀 초기 적재, 마이그레이션이 아님)이 있다는 전제로 없으면 예외를 내는 데이터 백필이라
 빈 DB 에서는 통과할 수 없습니다. 그래서 기준선은 위처럼 프로덕션 덤프로 잡습니다 (2026-09-06 확인).
 
-- 파일명은 타임스탬프 14자리. `supabase db push` 만 사용합니다 — 다른 경로로 적용하면 원격 이력과 파일명이 어긋납니다 (2026-08-29 에 30건을 `migration repair` 로 정리한 전례).
+- 파일명은 타임스탬프 14자리. `supabase db push --remote` 만 사용합니다 (CLI 3.x 는 `--remote` 없으면 로컬 스택이 대상 — `docs/runbook.md` §1.3.1) — 다른 경로로 적용하면 원격 이력과 파일명이 어긋납니다 (2026-08-29 에 30건을 `migration repair` 로 정리한 전례).
 - 멱등하게: `create ... if not exists`, `create or replace`, `drop policy if exists` 후 재생성, `on conflict do update`.
 - 권한·정책을 바꾸면 `supabase/tests/` 에 pgTAP 를 함께 추가합니다 (`t105_rls_auth_only_test.sql` 참고).
   역할 시뮬레이션은 `set_config('request.jwt.claims', ...)` + `set local role authenticated`.

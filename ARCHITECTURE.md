@@ -99,7 +99,7 @@ service_role   : Edge Function 전용. 클라이언트에 없다.
 
 ### 2.3 변경 절차
 
-마이그레이션 파일 → `supabase db reset` → `supabase test db` (pgTAP `supabase/tests/t102~t105`) → 사용자 승인 → `supabase db push`.
+마이그레이션 파일 → `supabase db reset` → `supabase test db` (pgTAP `supabase/tests/t102~t105`) → 사용자 승인 → `supabase db push --remote`.
 다른 경로(MCP · 대시보드)로 적용하면 원격 이력이 어긋납니다. 자세한 절차는 `docs/runbook.md` §2.
 
 ## 3. Edge Function `admin-users`
