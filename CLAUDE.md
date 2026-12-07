@@ -32,9 +32,12 @@ Supabase (Postgres · Auth · RLS · Storage · Edge Functions) / Cloudflare Pag
 ## 필수 준수
 
 - 마이그레이션은 멱등하게: `IF NOT EXISTS`, `ON CONFLICT DO UPDATE`, `CREATE OR REPLACE`
-- 마이그레이션 적용은 `supabase db push` 만. MCP `apply_migration`·대시보드 SQL 편집기 금지 —
+- 마이그레이션 적용은 `supabase db push --remote` 만. MCP `apply_migration`·대시보드 SQL 편집기 금지 —
   자동 타임스탬프로 기록돼 원격 이력과 로컬 파일명이 어긋난다
   (2026-08-29 그렇게 어긋난 30건을 `migration repair` 로 정리했음)
+  - CLI 3.x 는 `db push`·`migration list`·`migration repair`·`db dump`·`db diff` 가 옵션 없으면 **로컬 스택** 대상.
+    운영 DB 는 `--remote` 명시, 출력 첫 줄 `Target: project samtam … · production` 확인 후 진행
+  - 원격 인증은 `supabase login` 토큰의 로그인 롤 — DB 비밀번호 불필요 (2026-12-07 확인, `docs/runbook.md` §1.3.1)
 - grant 는 `authenticated` 에게만. **`anon` 에게는 어떤 권한도 주지 않는다** — 뷰·테이블·시퀀스·함수 모두.
   뷰를 새로 만들거나 다시 만들 때 옛 마이그레이션의 `grant select … to anon, authenticated` 를 복사해 오지 말 것
   (2026-09-06 에 anon 을 전부 막았는데 뷰 재정의 migration 6건이 되살렸다 — 2026-11-08 `20261108100000` 로 회수, decisions M-16).

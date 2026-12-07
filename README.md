@@ -45,7 +45,7 @@ npm run dev                 # http://localhost:8080
 | `npm run lint` | ESLint |
 | `npm run deploy` | GitHub Pages 배포 (`VITE_BASE=/samtan/`) |
 | `supabase start` / `supabase db reset` / `supabase test db` | 로컬 DB 기동 · 마이그레이션 재현 · pgTAP |
-| `supabase db push` | 프로덕션 스키마 적용 (사용자 승인 후에만) |
+| `supabase db push --remote` | 프로덕션 스키마 적용 (사용자 승인 후에만. CLI 3.x 는 `--remote` 없으면 로컬 대상) |
 
 `.env` 에는 **publishable 키**만 둡니다. `SUPABASE_SERVICE_ROLE_KEY` 는 Edge Function 시크릿으로만 존재하며
 클라이언트·저장소·로그 어디에도 두지 않습니다.

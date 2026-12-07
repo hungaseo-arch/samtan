@@ -51,8 +51,10 @@ CLI 3.x 는 원격 명령(`migration list --remote` 등) 실행 시 DB 비밀번
 | 토큰 만료·로그아웃 시 | `supabase login` 재실행 후 `supabase migration list --remote` 로 확인 |
 
 - 확인 내역 : 2026-12-07 DB 비밀번호 재설정 직후 `supabase migration list --remote` 프롬프트 없이 성공, 로컬 = 원격 70건 일치
-- 미확인 : `supabase db push` 의 로그인 롤 사용 여부 — 비밀번호를 물으면 현재 DB 비밀번호 입력
-- `--linked` 는 v4 에서 제거 예정 (CLI 경고). 새 명령은 `--remote` 사용
+- 확인 내역 : 2026-12-07 `supabase db push --remote --dry-run` 도 로그인 롤로 접속, 비밀번호 입력 없이 `Remote database is up to date`
+- **기본 대상이 로컬로 바뀜** — CLI 3.x 의 `db push` · `migration list` · `migration repair` · `db dump` · `db diff` 는 옵션 없으면 로컬 스택(127.0.0.1:54322)이 대상. 운영 DB 는 반드시 `--remote` 명시. 출력 첫 줄 `Target: project samtam (vndbzanhoumhhuneufni) · production` 확인 후 진행
+  (CLI 2.x 의 «링크된 프로젝트가 기본» 동작과 반대. 옛 문서·이력의 옵션 없는 명령을 그대로 따라 하면 로컬로 감)
+- `--linked` 는 v4 에서 제거 예정 (CLI 경고) → `--remote` 사용
 
 ### 1.4 환경변수
 
@@ -86,7 +88,7 @@ supabase migration new <설명>          # supabase/migrations/YYYYMMDDHHMMSS_�
 ```bash
 DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres
 supabase start                                    # 로컬 Postgres 기동 (Docker 필요)
-supabase db dump --linked -f prod_schema.sql      # 프로덕션 스키마 기준선 (커밋 금지)
+supabase db dump --remote -f prod_schema.sql      # 프로덕션 스키마 기준선 (커밋 금지)
 psql "$DB" -c 'drop schema public cascade; create schema public;' -f prod_schema.sql
 psql "$DB" -f supabase/migrations/<새 파일>.sql   # 두 번 적용해 멱등성 확인
 supabase test db                                  # pgTAP 테스트 (supabase/tests/)
@@ -108,7 +110,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -At -f docs/schem
 # 같은 SQL 을 Supabase SQL Editor 에서 실행해 6개 해시가 모두 같은지 대조
 ```
 
-`supabase db diff --linked --schema public`도 사용할 수 있으나, 함수 본문의 주석 차이만으로도
+`supabase db diff --remote --schema public`도 사용할 수 있으나, 함수 본문의 주석 차이만으로도
 `CREATE OR REPLACE FUNCTION`을 출력하므로 그 자체로는 불일치의 근거가 되지 않습니다.
 
 ### 2.4 프로덕션 적용
@@ -116,14 +118,16 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -At -f docs/schem
 **사용자 승인 후에만 실행합니다.**
 
 ```bash
-supabase migration list                # 먼저 로컬/원격 이력 분기 여부 확인
-supabase db push --dry-run             # 적용될 마이그레이션 목록 확인 (필수 선행)
-supabase db push                       # 실제 적용
+supabase migration list --remote             # 먼저 로컬/원격 이력 분기 여부 확인
+supabase db push --remote --dry-run          # 적용될 마이그레이션 목록 확인 (필수 선행)
+supabase db push --remote                    # 실제 적용
 ```
+
+CLI 3.x 는 `--remote` 가 없으면 **로컬 스택**에 적용함 (§1.3.1). 출력 첫 줄 `Target: project samtam … · production` 확인 필수.
 
 `--dry-run`이 의도한 파일만 나열하는지 반드시 확인하고 실행합니다.
 `Remote migration versions not found in local`이 뜨면 원격에만 있는 버전이 있다는 뜻이며,
-CLI가 안내하는 `migration repair --status reverted <version>`으로 정합화합니다 (2026-08-01 U-1 사례).
+CLI가 안내하는 `migration repair --remote --status reverted <version>`으로 정합화합니다 (2026-08-01 U-1 사례).
 `repair`는 `supabase_migrations.schema_migrations` 메타데이터만 바꾸므로 업무 데이터에 영향이 없습니다.
 다만 되돌릴 버전의 SQL이 정말 로컬 파일과 중복인지 `statements`를 먼저 대조해야 합니다.
 
@@ -196,7 +200,7 @@ npm run deploy                         # 재배포
 | 증상 | 확인 | 조치 |
 |---|---|---|
 | 로그인 후 쓰기가 안 됨 | `auth.users.app_metadata.role` 값 | 역할 미지정 계정은 `viewer`로 취급됨 (`0010`). 대시보드에서 역할 부여 후 **재로그인** 필요 |
-| 마이그레이션 push 실패 | `supabase migration list` | 원격에만 있는 마이그레이션은 `supabase migration repair`로 이력 정합화 |
+| 마이그레이션 push 실패 | `supabase migration list --remote` | 원격에만 있는 마이그레이션은 `supabase migration repair`로 이력 정합화 |
 | CLI 원격 명령 인증 실패 (`Initialising login role` 이후 오류) | `supabase projects list` | 로그인 토큰 만료 → `supabase login` 재실행. DB 비밀번호와 무관 (§1.3.1) |
 | `supabase start` 실패 | `docker info` | Docker Desktop 기동 확인 |
 | 데이터 이상치 발견 | `docs/audit-report.md` | 임의 수정 금지. 사용자 확인 후 정정 마이그레이션 작성 (T-101) |
