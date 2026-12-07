@@ -3,6 +3,12 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 를 따르고 날짜는 WIB 기준입니다.
 버전 태그는 아직 쓰지 않으므로 배포 단위 대신 **작업 묶음(Phase · Task)** 으로 나눕니다.
 
+## [Unreleased] — 2026-12-07 · Supabase 무료 플랜 일시정지 방지
+
+### Added
+- `.github/workflows/supabase-keepalive.yml` — 하루 2회(01:17 · 13:17 UTC) Session pooler 로 읽기 전용 count 조회. 7일 비활성 자동 일시정지 방지.
+  저장소 시크릿 `SUPABASE_DB_URL` 필요 (설정 절차 `docs/runbook.md` §7). anon·service_role 키 미사용.
+
 ## [Unreleased] — 2026-11-08 · 사이트 문구(ko·id·en) «보고서 작성 가이드라인 통합본 (2026.10 개정)» 적용
 
 기준: AsuraDB 문서 «보고서 작성 가이드라인 · 통합본 (2026.10 개정)» §6.1 명사형 개조식 · §6.4 콜론. 코드 로직 변경 없음, UI 문구(`ko`·`id`·`en`)만 수정.

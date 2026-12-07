@@ -183,3 +183,31 @@ npm run deploy                         # 재배포
 | 마이그레이션 push 실패 | `supabase migration list` | 원격에만 있는 마이그레이션은 `supabase migration repair`로 이력 정합화 |
 | `supabase start` 실패 | `docker info` | Docker Desktop 기동 확인 |
 | 데이터 이상치 발견 | `docs/audit-report.md` | 임의 수정 금지. 사용자 확인 후 정정 마이그레이션 작성 (T-101) |
+| Supabase 프로젝트 일시정지(무료 플랜 7일 비활성) | 대시보드 프로젝트 상태 · Actions `supabase-keepalive` 실행 이력 | 대시보드에서 **Resume project** (정지 후 90일 이내). 이후 keep-alive 실패 원인 확인 (§7) |
+| keep-alive 워크플로 비활성화 메일 수신 | GitHub Actions 탭 | 공개 저장소 60일 무커밋 시 자동 비활성 → `supabase-keepalive` 선택 후 **Enable workflow** |
+
+## 7. 무료 플랜 일시정지 방지 (keep-alive)
+
+Supabase 무료 플랜은 7일간 사용자 DB 쿼리가 부족하면 프로젝트를 일시정지함. 현장 점검이 없는 주에도
+활동이 남도록 `.github/workflows/supabase-keepalive.yml` 이 하루 2회(WITA 09:17 · 21:17) 읽기 전용 조회 실행
+
+- 방식 : `psql` 로 Session pooler 접속 → `begin read only` 안에서 `vehicles` · `inspections` count. 쓰기 없음
+- anon 키 REST 핑 미사용 — anon 은 public 권한 0 (t108) 이라 활동 인정 보장 없음. anon grant 추가 금지
+- service_role 키 미사용
+
+### 7.1 최초 설정 (1회)
+
+1. Supabase 대시보드 → **Connect** → **Session pooler** 접속 문자열 복사 (IPv4. Direct connection 은 GitHub 러너에서 접속 불가)
+   `postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres`
+2. GitHub 저장소 → Settings → Secrets and variables → Actions → **New repository secret**
+   이름 `SUPABASE_DB_URL`, 값 = 1의 문자열 (비밀번호 포함)
+   ```bash
+   gh secret set SUPABASE_DB_URL   # 프롬프트에 붙여넣기 — 셸 이력에 남지 않음
+   ```
+3. Actions → `supabase-keepalive` → **Run workflow** 로 수동 1회 실행, 로그에 `keepalive ok` 확인
+
+### 7.2 운영
+
+- 실패 시 GitHub 가 워크플로 마지막 수정자에게 메일 발송. DB 비밀번호 변경 시 시크릿도 함께 갱신 필요
+- 공개 저장소는 60일 무커밋 시 예약 워크플로 자동 비활성 → 메일 수신 시 §6 표대로 재활성
+- 근본 해결은 Pro 플랜 (일시정지 대상 아님)

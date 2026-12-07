@@ -1,0 +1,64 @@
+# Supabase 무료 플랜 7일 비활성 일시정지 방지
+#
+# Supabase 는 무료 플랜 프로젝트에 7일간 "사용자 DB 쿼리"가 부족하면 일시정지한다
+# (https://supabase.com/docs/guides/platform/free-project-pausing — "하루 몇 건이면 충분").
+# 현장 점검이 없는 주(우기·휴무)에 대비해 하루 2회 읽기 전용 쿼리를 보낸다.
+#
+# 방식 : psql 로 DB 에 직접 접속해 READ ONLY 트랜잭션 안에서 count 조회
+#   - anon 키 REST 핑은 쓰지 않는다 — anon 은 public 스키마 권한 0 (CLAUDE.md · t108)이라
+#     권한 오류만 나고, 그게 "활동"으로 잡히는지 보장이 없다. anon 에게 grant 도 금지
+#   - service_role 키도 쓰지 않는다
+#
+# 필요한 저장소 시크릿 (Settings → Secrets and variables → Actions)
+#   SUPABASE_DB_URL : Session pooler 접속 문자열 (IPv4)
+#     대시보드 → Connect → Session pooler
+#     postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres
+#     GitHub 러너는 IPv6 미지원 → Direct connection(db.<ref>.supabase.co) 사용 불가
+#
+# 주의 : 공개 저장소는 60일간 커밋이 없으면 GitHub 가 예약 워크플로를 자동 비활성화한다.
+#        비활성화 메일을 받으면 Actions 탭에서 "Enable workflow" (docs/runbook.md §6)
+
+name: supabase-keepalive
+
+on:
+  schedule:
+    # 01:17 · 13:17 UTC (WITA 09:17 · 21:17) — 정각은 GitHub 큐 혼잡으로 지연·누락이 잦다
+    - cron: '17 1,13 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read-only query
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::SUPABASE_DB_URL 시크릿 미설정"
+            exit 1
+          fi
+          # 일시적 네트워크 오류 대비 3회 재시도
+          for i in 1 2 3; do
+            if psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -At -q <<'SQL'
+          begin read only;
+          select 'vehicles=' || count(*) from public.vehicles;
+          select 'inspections=' || count(*) from public.inspections;
+          commit;
+          SQL
+            then
+              echo "keepalive ok ($(date -u +%FT%TZ))"
+              exit 0
+            fi
+            echo "attempt $i failed, retry in 20s"
+            sleep 20
+          done
+          echo "::error::Supabase 접속 실패 — 이미 일시정지됐는지 대시보드 확인"
+          exit 1
